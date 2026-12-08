@@ -1,115 +1,344 @@
-\documentclass[11pt]{article}
+\documentclass[11pt,a4paper]{article}
 \usepackage[T1]{fontenc}
 \usepackage{lmodern,amsmath,amssymb,amsthm,microtype}
-\usepackage[letterpaper,hmargin=1.04in,vmargin=0.95in]{geometry}
-\usepackage[colorlinks=true,urlcolor=blue!45!black]{hyperref}
+\usepackage[margin=1in]{geometry}
+\usepackage[colorlinks=true,linkcolor=blue!45!black,citecolor=blue!45!black,urlcolor=blue!45!black]{hyperref}
 \usepackage{xcolor}
-\newcommand{\C}{\mathbb C}
-\newcommand{\B}{\mathcal B}
+\usepackage{booktabs}
+
+\newcommand{\C}{\mathbb{C}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Q}{\mathbb{Q}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\N}{\mathbb{N}}
 \newcommand{\pp}{\partial}
-\newtheorem*{thm}{Theorem}
-\newtheorem*{lem}{Lemma}
-\newcommand{\head}[1]{\par\medskip\noindent\textbf{#1}\quad}
-\setlength{\parindent}{12pt}
-\setlength{\parskip}{2pt}
-\raggedbottom
-\hypersetup{pdfauthor={Jouni Helminen},pdftitle={A Stokes obstruction for the cubic theta series}}
+\DeclareMathOperator{\Ai}{Ai}
+\DeclareMathOperator{\arcosh}{arcosh}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\hypersetup{
+  pdfauthor={Jouni Helminen},
+  pdftitle={Differential transcendence of the cubic theta series: a marked-wave proof and Lean 4 formalization}
+}
+
 \begin{document}
+
+\title{\bfseries Differential transcendence of the cubic theta series:\\
+a marked-wave proof and Lean~4 formalization}
+\author{Jouni Helminen\thanks{Independent Researcher. Email: \texttt{jouni@helminen.co}}}
+\date{December 8, 2026}
+\maketitle
+
+\begin{abstract}
+We prove that the cubic theta series $H(q) = \sum_{n \ge 0} q^{n^3}$ is differentially transcendental over $\C(q)$, settling the cubic case of the conjecture of Chowla and Chowla (1984), posed for cubes by Lipshitz and Rubel (1991) and listed as Conjecture~2.6 in Pak's 2018 ICM survey. Working directly on the positive real ray $q(p) = e^{-1/p^2}$ ($p > 0$), Poisson summation and an exact Airy--Kummer contour decomposition split every derivative of the regularized series $Y(p) = H(e^{-1/p^2}) - \frac{1}{2} - \Gamma(\frac{4}{3})p^{2/3}$ into a zero-action Laplace background and two conjugate families of exponentially decaying waves with complex rates $a n^{3/2}$ and $\bar{a} n^{3/2}$. A two-parity Laplace convolution algebra together with finite-frequency elimination isolates every full complex action, squarefree prime marking converts any autonomous polynomial relation into a formal power-series identity over germs, and an invertible $J \times J$ Vandermonde Jacobian at $J$ distinct primes forces all partial derivatives of a minimal relation to vanish---automatically handling singular backgrounds. An ordinary-point polynomial-flow lemma transfers any formal algebraic differential equation in $\C[[q]]$ to an autonomous equation for $Y(p)$ on $(0,\infty)$, yielding a contradiction. The complete, hypothesis-free proof is formalized in Lean~4.36.0 (\texttt{CubicTheta.pak\_conjecture\_2\_6}, \texttt{jounih/pak-cubic-theta v1.0.1}), checked strictly against Lean's standard logical axioms with \texttt{leanchecker --fresh}. An appendix records the earlier lateral-summation Bessel perspective for comparison.
+\end{abstract}
+
+\section*{Introduction and Main Result}
+
+While Jacobi's square theta series $\sum_{n \ge 0} q^{n^2}$ satisfies a famous third-order algebraic differential equation over $\C(q)$, P.~Chowla and S.~Chowla~\cite{ChowlaChowla1984} conjectured that $\sum_{n \ge 1} q^{n^k}$ is differentially transcendental for every integer $k > 2$. L.~Lipshitz and L.~A.~Rubel~\cite{LipshitzRubel1991} posed the cubic problem explicitly, and I.~Pak listed it as Conjecture~2.6 in his 2018 ICM survey~\cite{Pak2018}. Adding the constant term $n = 0$ shifts $H$ by $1 \in \C$, which is an invertible $\C$-automorphism of the jet ring fixing $q$ and all derivatives $H^{(j)}$ ($j \ge 1$), so differential transcendence of $\sum_{n \ge 0} q^{n^3}$ and $\sum_{n \ge 1} q^{n^3}$ are strictly equivalent. Earlier resurgent work of Costin and Huang~\cite{CostinHuang2008} on lacunary series already identified the exponential scales $n^{3/2}$ and sectorial summability; the question here is what those scales imply about arbitrary nonlinear algebraic differential equations.
+
+\begin{theorem}[Differential transcendence of the cubic theta series]\label{thm:main}
+The formal power series $H(q) = \sum_{n \ge 0} q^{n^3} \in \C[[q]]$ and all its ordinary formal derivatives $H', H'', \dots$ are algebraically independent over $\C(q)$; equivalently, the coordinate family $(q, H, H', H'', \dots)$ is algebraically independent over $\C$ in $\C[[q]]$, and no nonzero polynomial in $q, H$, and finitely many derivatives of $H$ vanishes identically on the unit disk $|q| < 1$ (or even on the real ray $q \in (0, 1)$).
+\end{theorem}
+
+\begin{corollary}[Ordered sums of cubes]\label{cor:waring}
+For every fixed integer $k \ge 1$, the generating function $G_k(q) = H(q)^k = \sum_{m \ge 0} r_k(m) q^m$ counting ordered representations of $m$ as a sum of $k$ nonnegative cubes is differentially transcendental over $\C(q)$.
+\end{corollary}
+
+\paragraph{Formal verification in Lean~4.36.0.}
+The entire proof of Theorem~\ref{thm:main} presented in Sections~\ref{sec:decomp}--\ref{sec:transfer} is formally verified end-to-end in Lean~4.36.0 (Mathlib revision \texttt{fc4f59e5}) in the standalone repository \href{https://github.com/jounih/pak-cubic-theta/tree/v1.0.1}{\texttt{jounih/pak-cubic-theta}} (tag \texttt{v1.0.1}). Its top-level theorem
 \begin{center}
-{\Large\bfseries A Stokes obstruction for the cubic theta series}\\[6pt]
-Jouni Helminen\\[4pt]
-{\small Research proof for independent review \quad 24 November 2026}
+\small\texttt{CubicTheta.pak\_conjecture\_2\_6 : AlgebraicIndependent }$\C$\texttt{ CubicTheta.Nome.coordinates}
 \end{center}
-\noindent\textbf{Abstract.} We prove that the generating function of cubes is differentially transcendental. This is the cubic case of a conjecture of Chowla and Chowla (1984), posed for cubes by Lipshitz and Rubel (1991) and stated in Pak's 2018 ICM survey. The difference of two lateral sums is an explicit series of Bessel functions. At prime indices the exponential rates force a putative differential equation to give a nonzero polynomial with infinitely many roots.
+takes \emph{no hypotheses}, proves algebraic independence of \texttt{PowerSeries.X} ($q$) together with all iterated \texttt{PowerSeries.derivative} images of $H(q)$ inside Mathlib's \texttt{PowerSeries }$\C$, depends strictly on Lean's three standard logical axioms (\texttt{propext}, \texttt{Classical.choice}, \texttt{Quot.sound}), contains zero \texttt{sorry}, \texttt{admit}, custom \texttt{axiom}, or \texttt{native\_decide}, and passes full independent kernel replay via \texttt{lake env leanchecker --fresh PakStokes}.
 
-\begin{thm}
-$H(q)=\sum_{n\geq 0}q^{n^3}$ and all its derivatives are algebraically independent over $\C(q)$. Equivalently, no nonzero polynomial in $q,H$ and finitely many derivatives of $H$ vanishes identically on $|q|<1$.
-\end{thm}
-The square-exponent series is a theta function and is differentially algebraic. Chowla and Chowla conjectured that $\sum_{n\ge1}q^{n^k}$ is differentially transcendental for every integer $k>2$~[6]. Adding the constant term does not affect differential transcendence. Lipshitz and Rubel~[1] posed the cubic question, which appears as Conjecture~2.6 in Pak's ICM survey~[2]. Costin and Huang's analysis of lacunary series~[3] already identifies the exponential scales $n^{3/2}$ and the sectorial summability. The question here is what these scales imply about differential equations.
+The first version of this note centered on an earlier lateral-summation Bessel argument while linking out to the formalized physical-ray proof. In the present revision, Sections~\ref{sec:decomp}--\ref{sec:controls} give a complete, self-contained presentation of the Lean-verified marked-wave proof (matching \texttt{PakStokes.lean} step by step), while Appendix~\ref{app:lateral} preserves the earlier lateral-summation perspective with a transparent discussion of its relationship to the formalized proof.
 
-\head{Formal verification.}
-A second proof works directly on the positive real ray. It marks the fundamental Airy waves by their signed squarefree indices. For the first $J$ derivatives the Jacobian in $J$ independent marks has an invertible Vandermonde limit after row scaling. This proves algebraic independence even when a putative equation has a singular background. The transfer lemma carries an equation in the original formal power series through $q=e^{-1/p^2}$ to an autonomous equation on the regularized physical sum. The Lean theorem \texttt{CubicTheta.pak\_conjecture\_2\_6} states algebraic independence of $q,H,H',\ldots$ in $\C[[q]]$ with no hypotheses. The following sections present the earlier lateral-summation argument.
-\href{https://github.com/jounih/pak-cubic-theta/blob/v1.0.1/paper/marked-wave-proof.md}{Physical proof and controls};
-\href{https://github.com/jounih/pak-cubic-theta/blob/v1.0.1/LEAN_GUIDE.md}{Lean sources and verification instructions}.
+\section{Physical-ray Airy--Kummer decomposition}\label{sec:decomp}
 
-\head{1. A formal solution on two sides of a cut.}
-Put $q=e^{-t}$. Mellin inversion of $\Gamma(z)\zeta(3z)t^{-z}$ gives
+For $p > 0$, set $t = p^{-2}$, $q(p) = e^{-1/p^2} \in (0,1)$, and define the regularized physical cubic theta function
+\begin{equation}\label{eq:Y-def}
+Y(p) := \sum_{n=0}^{\infty} e^{-n^3/p^2} - \frac{1}{2} - \Gamma\!\left(\frac{4}{3}\right) p^{2/3}.
+\end{equation}
+All derivatives $Y^{(j)}(p)$ below are ordinary positive-sign derivatives $d^j/dp^j$. The first step decomposes $Y$ and every derivative $Y^{(j)}$ into a zero-action Laplace background plus two absolutely summable complex-conjugate families of exponentially decaying waves.
+
+\subsection{Poisson summation and the Airy contour split}
+
+The even profile $\phi_t(r) := e^{-t|r|^3}$ ($t > 0$) is twice continuously differentiable on $\R$, with $\phi_t, \phi_t', \phi_t'' \in L^1(\R)$. Poisson summation therefore holds pointwise:
 \[
- H(e^{-t})\sim\Gamma(4/3)t^{-1/3}+\tfrac12+
-       \sum_{j\geq1}(-1)^j\zeta(-3j)t^j/j!,\qquad t\downarrow0.
+\sum_{n \in \Z} e^{-t|n|^3}
+= 2\Gamma\!\left(\frac{4}{3}\right) t^{-1/3} + 2\sum_{n=1}^{\infty} \int_{-\infty}^{\infty} e^{-t|r|^3 + 2\pi i n r}\,dr.
 \]
-Moving the contour past any finite set of gamma poles proves the expansions to all orders, also after differentiating a fixed number of times. Rotate the regular formal series by $t=-is^2$ and denote it by $f(s)$. An algebraic differential equation for $H$ gives one for $f$ over convergent Puiseux germs at $s=0$: the changes of variable and removal of the explicit polar term are invertible triangular changes of jets. Algebraic descent to the field of convergent Laurent germs follows by taking the product of the polynomial with its conjugates over the finite ramification. Use $\pp=s^2d/ds$ throughout.
+Using $\sum_{n \ge 0} e^{-t n^3} = \frac{1}{2} + \frac{1}{2}\sum_{n \in \Z} e^{-t|n|^3}$ and splitting each Fourier integral at $r = 0$ gives
+\begin{equation}\label{eq:poisson-real}
+Y(p) = 2\sum_{n=1}^{\infty} \operatorname{Re} J_{p^{-2}}(2\pi i n),
+\qquad
+J_t(z) := \int_{0}^{\infty} e^{-t r^3 + z r}\,dr.
+\end{equation}
+Let $h := e^{-i\pi/6}$, $k := \bar{h} = e^{i\pi/6}$, and $\alpha := (3t)^{1/3} = 3^{1/3}p^{-2/3} > 0$. Rotating the positive real half-line to the ray $e^{i\pi/3}\R_{\ge 0}$ and rescaling by $\alpha$ decomposes $J_t(ib)$ ($b > 0$) via the contour Airy function $\Ai_{\mathrm{contour}}(w)$ (defined with lower ray inward and upper ray outward, cf.~\cite[9.5.4]{DLMF}):
+\begin{equation}\label{eq:airy-split}
+J_t(ib) = i k\, J_t(-k b) + \frac{2\pi h}{\alpha}\,\Ai_{\mathrm{contour}}\!\left(\frac{b h}{\alpha}\right).
+\end{equation}
+Because $1 - e^{-t r^3} \le t r^3$ for $r \ge 0$, subtracting the purely imaginary leading term $i/b = ik\int_0^\infty e^{-kbr}\,dr$ from $ik J_t(-kb)$ leaves its real part unchanged and yields the uniform $b^{-4}$ bound
+\[
+\left|\operatorname{Re}\bigl(ik J_t(-kb)\bigr)\right| \le \frac{6t}{(b\operatorname{Re} k)^4}.
+\]
+Hence the background series $B(p) := 2\sum_{n \ge 1} \operatorname{Re}\bigl(ik J_{p^{-2}}(-2\pi k n)\bigr)$ converges absolutely, and the Airy wave series converges absolutely by subtraction from~\eqref{eq:poisson-real} (formalized in \texttt{PhysicalAiry.lean} and \texttt{PhysicalBackground.lean}).
 
-Normalize the ordinary Borel transformation by $s^j\mapsto u^j/j!$. The functional equation of $\zeta$ gives the convergent germ
+\subsection{Straightening the zero-action background to an analytic Laplace kernel}
+
+To represent $B(p)$ and all its derivatives $B^{(j)}(p)$ as ordinary Laplace integrals on the positive ray, rescale $r = p y$ in $J_{p^{-2}}(-kb)$ ($b = 2\pi n$), so the exponent becomes $-p f_b(y)$ with $f_b(y) := y^3 + k b y$. Setting $a_b := b\operatorname{Re} k = \frac{\sqrt{3}}{2}b > 0$, the inverse branch $y_b(v)$ solving $f_b(y_b(v)) = v \ge 0$ in the closed sector $-\frac{\pi}{6} \le \arg y \le 0$ admits the explicit real parametrization ($u \ge 0$)
+\[
+\tau(u) = \frac{1}{\sqrt{3}(1+u^2)}, \qquad
+s(u) = u\sqrt{\frac{a_b}{3 - \tau(u)^2}}, \qquad
+y = s(u)\bigl(1 - i\tau(u)\bigr),
+\]
+for which $\operatorname{Im} f_b(y) = 0$ and $\operatorname{Re} f_b(y) \ge a_b s(u) \ge a_b u \sqrt{a_b/3}$. For any two points $y, z$ in the closed sector $-\frac{\pi}{6} \le \arg(\cdot) \le 0$, all terms in $(f_b(y) - f_b(z))/(y - z) = y^2 + yz + z^2 + kb$ have nonnegative real part, giving $|f_b(y) - f_b(z)| \ge a_b |y - z|$ and $\operatorname{Re} f_b'(y) \ge a_b$; thus $y_b$ is unique and holomorphic near every point of $[0,\infty)$.
+
+Deforming $\R_{\ge 0}$ onto this curve (the vertical connector at real part $s$ satisfies $\operatorname{Re} y^3 \ge 0$ and $\operatorname{Re}(kby) \ge a_b s$, contributing at most $(s/\sqrt{3})e^{-p a_b s} \to 0$) and changing variables to $v = f_b(y)$ gives each mode as $p\int_0^\infty e^{-pv} K_b(v)\,dv$, where
+\begin{equation}\label{eq:Kb-kernel}
+K_b(v) := 2\operatorname{Re}\!\left(\frac{ik}{3y_b(v)^2 + kb} - \frac{i}{b}\right),
+\qquad
+|K_b(v)| \le \frac{6 v^2}{(\operatorname{Re} k)^3 b^4}.
+\end{equation}
+The $b^{-4}$ bound permits summing over $b = 2\pi n$ ($n \ge 1$) inside the integral: $K(v) := \sum_{n=1}^\infty K_{2\pi n}(v)$ is analytic on a neighborhood of $[0,\infty)$ (by the scaling $y_b(v) = \sqrt{b}\,y_1(v/b^{3/2})$ and normal convergence of the tail on small disks) and satisfies polynomial (hence exponential) growth. Writing $M_j(p) := \int_0^\infty e^{-pv}(-v)^j K(v)\,dv$, we obtain $B(p) = p M_0(p)$ and
+\begin{equation}\label{eq:bg-jets}
+B^{(j)}(p) = p M_j(p) + j M_{j-1}(p) \qquad (j \ge 1)
+\end{equation}
+(formalized across the \texttt{BackgroundInverse}, \texttt{BackgroundContour}, \texttt{BackgroundAnalytic}, and \texttt{BackgroundJets} modules).
+
+\subsection{Exact Kummer--Beta representation of the Airy waves}
+
+On the ray $X = h r$ ($r > 0$), set $d := \frac{\sqrt{2}}{3}(1 - i)$ (so $9d^2 = 4h^3 = -4i$ and $\operatorname{Re} d > 0$) and $Z(r) := d r^{3/2}$. Define the Kummer integral
+\[
+U(z) := e^{-z} \int_{0}^{\infty} e^{-v} v^{-1/6} (v + 2z)^{-1/6}\,dv \qquad (\operatorname{Re} z > 0).
+\]
+Differentiating under the integral sign yields the exact identity $3z(U'' - U) + U' = 0$ (whose integrand is $\partial_v[v e^{-v} v^{-1/6}(v+2z)^{-7/6}]$), whence $r \mapsto U(Z(r))$ satisfies the rotated Airy equation $y''(r) = h^3 r y(r)$ and decays exponentially along $r \to \infty$ together with its derivative. The contour function $r \mapsto \Ai_{\mathrm{contour}}(hr)$ satisfies the same ODE and remains bounded together with its derivative because $\operatorname{Re}(h e^{\pm i\pi/3}) \ge 0$. Hence their radial Wronskian is constant and vanishes at $+\infty$, so $\Ai_{\mathrm{contour}}(hr) = c_0 U(Z(r))$ with nonzero constant $c_0 = \Ai_{\mathrm{contour}}(0)/\Gamma(\frac{2}{3}) \neq 0$ (formalized in \texttt{KummerEquation}, \texttt{AiryContourODE}, \texttt{AiryWronskian}, and \texttt{PhysicalKummer}).
+
+Let $T \sim \mathrm{Beta}(\frac{5}{6}, \frac{1}{6})$ and define the Euler--Beta kernel
+\begin{equation}\label{eq:beta-kernel}
+B_{\mathrm{Airy}}(u) := \mathbb{E}\bigl[(1 + uT/2)^{-1/6}\bigr] = \frac{1}{\mathrm{B}(\frac{5}{6},\frac{1}{6})}\int_0^1 t^{-1/6}(1-t)^{-5/6}(1 + ut/2)^{-1/6}\,dt,
+\end{equation}
+which is analytic on a neighborhood of $[0,\infty)$, equals $1$ at $u = 0$, and satisfies $|B_{\mathrm{Airy}}(u)| \le 1$ on $[0,\infty)$. For an independent unit-mean exponential $V$, the product $VT$ has the $\mathrm{Gamma}(\frac{5}{6})$ law; scaling gives, for all $\operatorname{Re} c > 0$ and $p > 0$,
+\[
+\int_0^\infty e^{-v} B_{\mathrm{Airy}}\!\left(\frac{v}{cp}\right)dv
+= \frac{1}{\Gamma(5/6)} \int_0^\infty e^{-y} y^{-1/6}\!\left(1 + \frac{y}{2cp}\right)^{-1/6} dy,
+\]
+matching the normalized factor of $U(cp)$ (see \texttt{BetaGammaTransport} and \texttt{CubicEulerKernel}). Evaluating at $r = 2\pi n / \alpha = 2\pi n \cdot 3^{-1/3} p^{2/3}$ yields $Z(r) = a n^{3/2} p$ with fundamental complex rate
+\begin{equation}\label{eq:rate-a}
+a := d\,(2\pi)^{3/2} 3^{-1/2} = \frac{4}{3\sqrt{3}}(1 - i)\,\pi^{3/2},
+\qquad \operatorname{Re} a = -\operatorname{Im} a = \frac{4}{3\sqrt{3}}\,\pi^{3/2} > 0.
+\end{equation}
+Taking real parts in~\eqref{eq:poisson-real}--\eqref{eq:airy-split} splits $Y(p)$ into its zero-action background $B(p)$ plus two conjugate families of waves with complex rates $c_{n,+} = a n^{3/2}$ and $c_{n,-} = \bar{a} n^{3/2}$:
+\begin{equation}\label{eq:Y-decomp}
+\begin{aligned}
+Y(p) &= B(p) + \sum_{n=1}^{\infty} \bigl(W_{n,+}(p) + W_{n,-}(p)\bigr), \\
+W_{n,+}(p) &= \gamma_0 n^{-1/4}\, p^{1/2}\, e^{-a n^{3/2} p}\, p\int_0^\infty e^{-pu} B_{\mathrm{Airy}}\!\left(\frac{u}{a n^{3/2}}\right)du,
+\end{aligned}
+\end{equation}
+with $\gamma_0 \neq 0$ independent of $n$ and $W_{n,-}(p) = \overline{W_{n,+}(p)}$. Repeatedly differentiating integrals of the form $e^{-cp} p^\delta \int_0^\infty e^{-pu} u^m F(u)\,du$ produces finite linear combinations of terms of the same form with half-integer powers of $p$ and analytic bounded kernels; for every fixed $j \ge 0$, the differentiated waves obey a uniform summable majorant $C_j p^{K_j} n^{2j} e^{-n\operatorname{Re} a}$ on $p \ge 1$ and satisfy
+\begin{equation}\label{eq:wave-leading}
+p^{-1/2} e^{+a n^{3/2} p}\, W_{n,+}^{(j)}(p) \;\longrightarrow\; \gamma_0 n^{-1/4} (-a n^{3/2})^j \qquad (p \to +\infty)
+\end{equation}
+(\texttt{LaplaceWaveJets.lean}, \texttt{CubicKummerJets.lean}, \texttt{PhysicalSeries.lean}).
+
+\section{Two-parity Laplace separation and full complex-action isolation}\label{sec:separation}
+
+For a kernel $F : [0,\infty) \to \C$ that is analytic at every point of $[0,\infty)$ with exponential bound $|F(u)| \le C e^{Du}$ ($D \ge 0$), write its normalized Laplace transform as
+\[
+L(F)(p) := p \int_0^\infty e^{-pu} F(u)\,du \qquad (p > D).
+\]
+Call such a kernel a \emph{ray kernel}. By the identity theorem, overlapping disks of holomorphy centered along $[0,\infty)$ glue to a holomorphic extension of $F$ on a star-shaped open neighborhood $U \supset [0,\infty)$ (shrinking the union of disks to points whose segment from $0$ stays inside). Direct convolution then satisfies
+\[
+L(F)(p)\,L(G)(p) = p\,L(F * G)(p), \qquad (F * G)(u) := \int_0^u F(t) G(u-t)\,dt,
+\]
+where $F * G$ is again a ray kernel on $U$. Moreover, $L(1)(p) = 1$, so convolving with the constant kernel $1$ raises the external factor of $p$ by one without altering the represented function: $p^m L(F) = p^{m+1} L(1 * F)$. Consequently, any finite linear combination of functions $p^{k} L(F_k)$ with exponents in a fixed coset of $\Z$ collapses to a single representative $p^{s} L(\tilde{F})$ (\texttt{RayAlgebra.lean}).
+
+\begin{lemma}[Two-parity dichotomy and full-action separation]\label{lem:separation}
+\leavevmode
+\begin{enumerate}
+\item \emph{(Two-parity dichotomy.)} Let $F, G$ be ray kernels and let $s, t \in \R$ satisfy $s - t \notin \Z$ (for instance $s \in \Z$, $t \in \Z + \frac{1}{2}$). Then as $p \to +\infty$, the function $g(p) := p^s L(F)(p) + p^t L(G)(p)$ is either eventually identically zero, or admits a unique $v \in \R$ and $z \in \C \setminus \{0\}$ such that $p^v g(p) \to z$.
+\item \emph{(Finite-frequency elimination.)} If a finite sum $\sum_{m=1}^{M} c_m e^{i\beta_m p} \to 0$ as $p \to +\infty$ with distinct real frequencies $\beta_1, \dots, \beta_M \in \R$, then $c_1 = \dots = c_M = 0$.
+\item \emph{(Full-action isolation.)} Let $P \in \C[X_0, \dots, X_{J-1}]$ satisfy $P(Y(p), Y'(p), \dots, Y^{(J-1)}(p)) = 0$ for all sufficiently large $p > 0$. Expanding $P$ using~\eqref{eq:Y-decomp} and grouping all products sharing the same complex exponential rate $\lambda = \sigma + i\omega$ ($\sigma \ge 0$, $\omega \in \R$), every grouped amplitude $A_\lambda(p)$ vanishes identically for all sufficiently large $p$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+For (1), if $F \equiv 0$ on $[0,\infty)$ then $L(F) \equiv 0$; otherwise, since $F$ is analytic on $[0,\infty)$ and not identically zero, the identity theorem gives a first nonzero Taylor coefficient $F^{(n)}(0)/n! \neq 0$ at $u = 0$, and Watson's lemma yields $p^n L(F)(p) \to F^{(n)}(0) \neq 0$. The same holds for $G$ at some order $m \in \N$. Because $n - s \neq m - t$, the two leading powers cannot cancel, so the smaller of $n - s$ and $m - t$ dominates with nonzero limit (\texttt{PakStokes.lean:parity\_leading}).
+
+For (2), to isolate $c_1$, successively replace $S(p) = \sum c_m e^{i\beta_m p}$ by $S(p + \delta_k) - e^{i\beta_k \delta_k} S(p)$ with $\delta_k := \pi/(\beta_1 - \beta_k)$ for $k = 2, \dots, M$. Each step annihilates $e^{i\beta_k p}$ while multiplying $c_1$ by $e^{i\beta_1\delta_k} - e^{i\beta_k\delta_k} = -2e^{i\beta_k\delta_k} \neq 0$, leaving a single oscillating exponential of constant modulus tending to $0$, hence $c_1 = 0$ (\texttt{PhysicalPhases.lean}).
+
+For (3), in the expansion of $P(Y, \dots, Y^{(J-1)})$, every monomial has degree at most $\deg P$, so the real decay rates $\sigma$ of products of waves $e^{-a n^{3/2}p}$ and $e^{-\bar{a} n^{3/2}p}$ form a strictly increasing discrete sequence $0 = \sigma_0 < \sigma_1 < \dots$, with only finitely many distinct imaginary frequencies $\omega$ occurring at each $\sigma_r$. Moreover, the uniform derivative majorant $n^{2j}e^{-n\operatorname{Re} a}$ gives absolute convergence and justifies regrouping by exact complex rate $\lambda = \sigma + i\omega$. Every grouped amplitude $A_\lambda(p)$ is a finite sum of products of background moments (integer powers of $p$) and wave moments (half-integer powers of $p$), hence has the two-parity form $p^s L(F_\lambda)(p) + p^t L(G_\lambda)(p)$ with $s \in \Z$ and $t \in \Z + \frac{1}{2}$. Suppose some $A_\lambda$ is not eventually zero, and take the least real part $\sigma_r$ at which at least one $A_{\sigma_r + i\omega}$ is not eventually zero. After multiplying the zero identity by $e^{\sigma_r p}$, all terms with real part strictly greater than $\sigma_r$ are exponentially smaller than every inverse power of $p$ (reserving a fixed baseline in the exponent for the summable tail majorant). By (1), each active $A_{\sigma_r + i\omega}(p)$ has a definite nonzero power leading term $c_\omega p^{-v_\omega}$. Taking $v := \min v_\omega$ and multiplying by $p^v$ yields a nonempty finite trigonometric sum $\sum_{v_\omega = v} c_\omega e^{-i\omega p} \to 0$, contradicting (2) (\texttt{PhysicalSpectrum.lean}, \texttt{PhysicalParity.lean}, \texttt{PakStokes.lean:separate\_regular\_cube\_polynomial}).
+\end{proof}
+
+\section{Squarefree prime marking and the Vandermonde Jacobian}\label{sec:jacobian}
+
+\begin{theorem}[Physical-ray non-ADE theorem]\label{thm:physical}
+For every integer $J \ge 1$ and every polynomial $P \in \C[X_0, \dots, X_{J-1}]$, if $P(Y(p), Y'(p), \dots, Y^{(J-1)}(p)) = 0$ for all sufficiently large $p > 0$, then $P = 0$.
+\end{theorem}
+
+\begin{proof}
+Every positive integer $n \ge 1$ factors uniquely as $n = d k^2$ with $d \ge 1$ squarefree and $k \ge 1$, so $n^{3/2} = k^3 d\sqrt{d}$. We claim that $\{d\sqrt{d} : d \ge 1 \text{ squarefree}\}$ is linearly independent over $\Q$. Indeed, suppose $\sum_{d \in S} q_d d\sqrt{d} = 0$ with $q_d \in \Q$ and $S$ finite. Fixing any $d_0 \in S$, multiply by $\sqrt{d_0}$ and take the field trace $\operatorname{Tr}_{K/\Q}$ in $K = \Q(\{\sqrt{d} : d \in S\})$. For every $d \neq d_0$ in $S$, the product $d_0 d$ is not a perfect square (if $d_0 d = b^2$, squarefreeness forces $d_0 \mid b$ and $d \mid b$, hence $d_0 = d$), so $\sqrt{d_0 d}$ has minimal polynomial $T^2 - d_0 d$ of trace $0$ over $\Q$; by transitivity of the trace, $\operatorname{Tr}_{K/\Q}(\sqrt{d_0 d}) = 0$, leaving $[K:\Q]\, q_{d_0} d_0^2 = 0$, hence $q_{d_0} = 0$.
+
+Assign to each squarefree $d \ge 1$ two commuting formal variables $z_{d,+}$ and $z_{d,-}$, and encode the wave $W_{dk^2,\pm}$ by the monomial $z_{d,\pm}^{k^3}$. A formal monomial $\prod_d z_{d,+}^{\alpha_d} z_{d,-}^{\beta_d}$ ($\alpha_d, \beta_d \in \N$, finitely supported) corresponds to the complex action
+\[
+\lambda(\alpha, \beta) = a \sum_d \alpha_d d\sqrt{d} + \bar{a}\sum_d \beta_d d\sqrt{d}.
+\]
+Because $\operatorname{Re} a = -\operatorname{Im} a > 0$, the real and imaginary parts of $\lambda(\alpha,\beta)$ recover $\sum_d \alpha_d d\sqrt{d}$ and $\sum_d \beta_d d\sqrt{d}$ separately; by $\Q$-linear independence of $\{d\sqrt{d}\}$, two monomials share the same complex action \emph{if and only if} they have identical exponent vectors $(\alpha, \beta)$ (\texttt{ActionCoordinates.lean}).
+
+Let $R$ be the commutative $\C$-algebra of germs of functions $f : \R \to \C$ at $+\infty$ (identifying functions that agree on some tail $[p_0,\infty)$). Define the formal marked jet power series $F_j \in R[[z_{d,\pm}]]$ ($0 \le j < J$) by placing the background germ $B^{(j)}$ at degree $0$ and the wave germ $W_{dk^2,\pm}^{(j)} e^{+c_{dk^2,\pm} p}$ at the monomial $z_{d,\pm}^{k^3}$ (each fiber over a fixed $(\alpha,\beta)$ is finite, so ordinary formal power-series multiplication over $R$ matches the exact grouped action coefficients). By Lemma~\ref{lem:separation}(3), $P(Y, \dots, Y^{(J-1)}) = 0$ eventually implies the exact formal power-series identity
+\begin{equation}\label{eq:marked-identity}
+P(F_0, F_1, \dots, F_{J-1}) = 0 \qquad \text{in } R[[z_{d,\pm}]]
+\end{equation}
+(\texttt{MarkedSeries.lean}).
+
+Now choose $J$ distinct primes $d_1 < d_2 < \dots < d_J$. For each $1 \le i \le J$ and $0 \le j < J$, the constant term (at $z = 0$) of the formal partial derivative $\partial_{z_{d_i,+}} F_j$ is precisely the fundamental wave amplitude germ $g_{ij}(p) := e^{+a d_i^{3/2} p} W_{d_i,+}^{(j)}(p)$. By~\eqref{eq:wave-leading}, multiplying row $i$ by $p^{-1/2}$ gives the limit
+\[
+\lim_{p \to +\infty} p^{-1/2} g_{ij}(p) = c_i\, (-a d_i^{3/2})^j, \qquad c_i := \gamma_0 d_i^{-1/4} \neq 0.
+\]
+Since the nodes $-a d_1^{3/2}, \dots, -a d_J^{3/2}$ are pairwise distinct, the limiting matrix has nonzero Vandermonde determinant
+\[
+\left(\prod_{i=1}^{J} c_i\right) \prod_{1 \le r < s \le J} \bigl(-a d_s^{3/2} + a d_r^{3/2}\bigr) \neq 0.
+\]
+Hence $\det(g_{ij}(p))$ is nonzero for all sufficiently large $p$, so its germ is a unit in $R$. Because the constant term of $\det(\partial_{z_{d_i,+}} F_j) \in R[[z_{d,\pm}]]$ is a unit in $R$, the $J \times J$ formal Jacobian matrix $(\partial_{z_{d_i,+}} F_j)$ is invertible over $R[[z_{d,\pm}]]$ (\texttt{PhysicalJacobian.lean}).
+
+Differentiating~\eqref{eq:marked-identity} formally with respect to $z_{d_1,+}, \dots, z_{d_J,+}$ yields the linear system
+\[
+\sum_{j=0}^{J-1} \bigl(\partial_{z_{d_i,+}} F_j\bigr)\, (\partial_j P)(F_0, \dots, F_{J-1}) = 0 \qquad (i = 1, \dots, J).
+\]
+Multiplying by the inverse Jacobian forces $(\partial_j P)(F_0, \dots, F_{J-1}) = 0$ in $R[[z_{d,\pm}]]$ for every $0 \le j < J$. If a nonzero $P \in \C[X_0, \dots, X_{J-1}]$ satisfied~\eqref{eq:marked-identity}, choosing $P$ of minimal total degree would force every $\partial_j P$ to be the zero polynomial (since $\deg(\partial_j P) < \deg P$). In characteristic zero this makes $P$ a nonzero constant $c \in \C^\times$, contradicting $c = 0$ in $R$ (\texttt{MarkedJacobian.lean}, \texttt{PakStokes.lean:regular\_cube\_no\_autonomous\_ade}).
+\end{proof}
+
+\begin{remark}[Automatic handling of singular backgrounds]
+Notice that Theorem~\ref{thm:physical} never linearizes around the zero-action background $B(p)$ alone: because the Jacobian is inverted in the \emph{full} formal power series ring $R[[z_{d,\pm}]]$, the identity $(\partial_j P)(F_0, \dots, F_{J-1}) = 0$ holds at every marked order, not merely at degree zero. This bypasses the singular-background obstruction illustrated in Section~\ref{sec:controls}.
+\end{remark}
+
+\section{Ordinary-point transfer from \texorpdfstring{$\C[[q]]$}{C[[q]]} and sums of cubes}\label{sec:transfer}
+
+\begin{lemma}[Formal-to-physical autonomous transfer]\label{lem:transfer}
+If there exists a nonzero polynomial $Q \in \C[v_0, v_1, \dots, v_n]$ such that $Q(q, H, H', \dots, H^{(n-1)}) = 0$ in $\C[[q]]$, then $Y(p)$ satisfies a nonzero autonomous algebraic differential equation $P(Y, Y', \dots, Y^{(N)}) = 0$ with constant complex coefficients on $(0,\infty)$.
+\end{lemma}
+
+\begin{proof}
+Because $[q^k]H \in \{0, 1\}$, the $j$-th formal derivative satisfies $|[q^k]H^{(j)}| \le j!(k+1)^j$, so $H$ and every $H^{(j)}$ converge absolutely on $|q| < 1$ with termwise differentiation and Cauchy products matching the formal operations in $\C[[q]]$ (\texttt{CubeNome.lean}). Evaluating at $q(p) = e^{-1/p^2} \in (0, 1)$ gives $Q(v_0(p), \dots, v_n(p)) = 0$ for all $p > 0$, where $v_0(p) := q(p)$ and $v_{j+1}(p) := H^{(j)}(q(p))$.
+
+Among all nonzero polynomials vanishing identically on $(v_0(p), \dots, v_n(p))$ for $p > 0$, choose $Q$ of minimal total degree, and let $v_m$ be its highest occurring variable. Since $q'(p) = 2p^{-3}q(p) \neq 0$, $v_0$ is nonconstant and hence $m \ge 1$. The partial derivative $S := \partial_{v_m} Q$ is a nonzero polynomial of strictly smaller total degree, so by minimality there exists an ordinary point $x > 0$ at which $S(v(x)) \neq 0$ (\texttt{OrdinaryPoint.lean}).
+
+On an open interval $I \ni x$ where $S(v(p)) \neq 0$, consider the finite state vector
+\[
+\mathbf{u}(p) := \bigl(v_0(p), \dots, v_m(p),\; r(p),\; b(p),\; w(p)\bigr) \in \C^{N}, \qquad N := m + 4,
+\]
+where $r(p) := 1/p$, $b(p) := p^{2/3}$, and $w(p) := 1/S(v(p))$. Every coordinate derivative is a polynomial in $\mathbf{u}$:
+\[
+v_0' = 2 r^3 v_0, \qquad
+v_i' = v_0' v_{i+1}\;(1 \le i < m), \qquad
+r' = -r^2, \qquad
+b' = \tfrac{2}{3} r b,
+\]
+differentiating $Q(v_0, \dots, v_m) = 0$ yields
+\[
+v_m' = -w \sum_{i=0}^{m-1} (\partial_{v_i} Q)(v_0, \dots, v_m)\, v_i',
+\]
+and the chain rule gives $w' = -w^2 \sum_{i=0}^{m} (\partial_{v_i} S)(v_0, \dots, v_m)\, v_i'$.
+
+By~\eqref{eq:Y-def}, $Y = v_1 - \frac{1}{2} - \Gamma(\frac{4}{3}) b$ is a polynomial in $\mathbf{u}$. Since the state dynamics are polynomial, induction shows that $Y^{(j)}(p) = \Phi_j(\mathbf{u}(p))$ for explicit polynomials $\Phi_j \in \C[U_1, \dots, U_N]$ ($j = 0, 1, \dots, N$). Because the transcendence degree of $\C(U_1, \dots, U_N)$ over $\C$ is $N$, the $N + 1$ polynomials $\Phi_0, \dots, \Phi_N$ are algebraically dependent over $\C$: there exists a nonzero polynomial $P \in \C[X_0, \dots, X_N]$ such that $P(\Phi_0, \dots, \Phi_N) \equiv 0$, hence $P(Y(p), Y'(p), \dots, Y^{(N)}(p)) = 0$ for all $p \in I$. Since $Y$ is real-analytic on the connected open ray $(0, \infty)$, the identity theorem extends $P(Y, Y', \dots, Y^{(N)}) = 0$ to all $p > 0$ (\texttt{PolynomialFlow.lean}, \texttt{NomeChart.lean}, \texttt{PakTransfer.lean}).
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:main} and Corollary~\ref{cor:waring}]
+If $(q, H, H', \dots)$ satisfied a nonzero polynomial relation over $\C$ in $\C[[q]]$ (or pointwise on $|q| < 1$, or on $q \in (0,1)$), Lemma~\ref{lem:transfer} would produce a nonzero autonomous polynomial differential equation for $Y(p)$ on $(0, \infty)$, contradicting Theorem~\ref{thm:physical}. This proves Theorem~\ref{thm:main} (\texttt{PakStokes.lean:pak\_conjecture\_2\_6}).
+
+For Corollary~\ref{cor:waring}, if $G_k = H^k$ were differentially algebraic over $\C(q)$, the differential field $F := \C(q)\langle G_k \rangle$ generated by $G_k$ and all its derivatives would have finite transcendence degree over $\C(q)$. Because $H$ is algebraic over $F$ (a root of $T^k - G_k = 0$) in characteristic zero, the finite algebraic extension $F(H)$ is still a differential field (the unique derivation extends via $k H^{k-1} H' = G_k'$) and has the same finite transcendence degree over $\C(q)$, containing all derivatives of $H$---contradicting Theorem~\ref{thm:main}.
+\end{proof}
+
+\section{Structural controls and Lean~4 verification}\label{sec:controls}
+
+Two structural controls (both formalized in \texttt{PakStokes/ThetaControls.lean}) sharpen why each ingredient of Sections~\ref{sec:decomp}--\ref{sec:jacobian} is necessary.
+
+\paragraph{Control 1: Singular backgrounds.}
+Set $u(p) := e^{-p/2}$, $y(p) := u^2 + u^3$, and $z := y'$. The invertible linear combinations $A := 3y + 2z = u^2$ and $B := -2(y + z) = u^3$ satisfy $P(y, y') := A^3 - B^2 = 0$, a first-order relation of minimal order~$1$ and minimal degree~$3$ in $y'$ over $\C(p)$ (since $u$ is transcendental over $\C(p)$ and division modulo $B^2 - A^3$ leaves $r(A) + B s(A)$ with disjoint even and odd powers of $u$). Here $P_z(y, y') = 6u^4 + 4u^3 > 0$ on the solution, yet $P_z(0, 0) = 0$ on the zero background. Thus minimality of $P$ on the full solution does \emph{not} justify linearizing around the zero-action background alone; the full formal Jacobian over $R[[z_{d,\pm}]]$ in Theorem~\ref{thm:physical} is genuinely needed.
+
+\paragraph{Control 2: Why Jacobi's square series escapes.}
+For the quadratic theta series $1 + 2\sum_{n \ge 1} q^{n^2}$ ($q = e^{-t}$), Gaussian Poisson summation yields dual actions $\pi^2 n^2$ in $1/t$ ($Q = e^{-\pi^2/t}$). For every $n \ge 2$, Lagrange's four-square theorem writes $2n - 1 = a^2 + b^2 + c^2 + d^2$ with all indices strictly less than $n$, so $n^2 = (n-1)^2 + a^2 + b^2 + c^2 + d^2$ produces an action collision from at most five smaller waves. Indeed, with $y(Q) = 1 + 2\sum_{n \ge 1} Q^{n^2}$ and $y_j = (Q\,d/dQ)^j y$, Jacobi's differential equation~\cite{Ohyama1995}
+\[
+(y^2 y_3 - 15 y y_1 y_2 + 30 y_1^3)^2 + 32(y y_2 - 3 y_1^2)^3 - y^{10}(y y_2 - 3 y_1^2)^2 = 0
+\]
+cancels every action group exactly through these collisions: full-action separation still holds for squares, whereas independent squarefree marking fails because distinct monomials collide at the same action. For cubes, $\Q$-linear independence of $\{d\sqrt{d}\}$ rules out all such collisions among squarefree indices.
+
+\paragraph{Reproducing the Lean~4.36.0 verification.}
+A clean-room build and independent kernel replay of \texttt{jounih/pak-cubic-theta} tag \texttt{v1.0.1} (Lean \texttt{v4.36.0}, Mathlib \texttt{fc4f59e5}) is executed by:
+\begin{verbatim}
+git clone --branch v1.0.1 https://github.com/jounih/pak-cubic-theta.git
+cd pak-cubic-theta && lake exe cache get && lake build PakStokes
+printf 'import PakStokes\n#check @CubicTheta.pak_conjecture_2_6\n' \
+       '#print axioms CubicTheta.pak_conjecture_2_6\n' | lake env lean --stdin
+lake env leanchecker --fresh PakStokes
+\end{verbatim}
+Across all modules in \texttt{PakStokes}, static inspection confirms zero occurrences of \texttt{sorry}, \texttt{admit}, \texttt{axiom}, \texttt{native\_decide}, \texttt{@[extern]}, \texttt{unsafe}, \texttt{opaque}, or \texttt{partial}, and \texttt{leanchecker --fresh} accepts the entire environment cleanly.
+
+\appendix
+
+\section{Earlier lateral-summation Bessel perspective}\label{app:lateral}
+
+For historical and conceptual context, we record the earlier lateral-summation heuristic that motivated the formalized proof of Sections~\ref{sec:decomp}--\ref{sec:transfer}. Whereas the lateral-summation argument below compresses several analytic steps (identification of the infinite Borel series on the lower ray, contour deformation across infinitely many cuts, Puiseux-algebra regrouping of infinite nonlinear products, and singular-background linearization), every step of the marked-wave proof in Sections~\ref{sec:decomp}--\ref{sec:transfer} is completely self-contained and machine-checked in Lean~4.
+
+\paragraph{1. Formal Mellin series and Borel kernel.}
+Putting $q = e^{-t}$, Mellin inversion of $\Gamma(z)\zeta(3z)t^{-z}$ gives
+\[
+H(e^{-t}) \sim \Gamma\!\left(\frac{4}{3}\right) t^{-1/3} + \frac{1}{2} + \sum_{j \ge 1} (-1)^j \zeta(-3j)\frac{t^j}{j!} \qquad (t \downarrow 0).
+\]
+Rotating the regular formal series via $t = -is^2$ gives a formal series $f(s)$ whose ordinary Borel transform ($s^j \mapsto u^j/j!$) takes the form, by the functional equation of $\zeta$,
 \begin{align}
- \widehat f(u)&=-\frac1{2\pi i}\sum_{n\geq1}\frac1n
-       [K(u^2/(2\pi n)^3)-K(-u^2/(2\pi n)^3)],\label{ker}\\
- K(x)&=\sum_{j\geq0}\binom{3j}{j}x^j
-       =\frac{T}{3-2T},\qquad T=1+xT^3,\quad T(0)=1.\nonumber
+\widehat{f}(u) &= -\frac{1}{2\pi i}\sum_{n \ge 1} \frac{1}{n}\!\left[K\!\left(\frac{u^2}{(2\pi n)^3}\right) - K\!\left(-\frac{u^2}{(2\pi n)^3}\right)\right], \label{eq:app-ker}\\
+K(x) &= \sum_{j \ge 0}\binom{3j}{j} x^j = \frac{T}{3 - 2T}, \qquad T = 1 + x T^3,\quad T(0) = 1. \nonumber
 \end{align}
-The last identity follows by reversion and $K=T+2xT'$. The inverse map $(T-1)/T^3$ has nonzero finite critical value $4/27$. There $K(x)\sim(\sqrt3/2)(1-27x/4)^{-1/2}$. The negative real axis carries no singularity of this branch.
+By Lagrange reversion and $K = T + 2xT'$, the critical value is $x = 4/27$, where $K(x) \sim \frac{\sqrt{3}}{2}(1 - 27x/4)^{-1/2}$, and the triple-angle formula gives $K(4y/27) = \cos(\frac{1}{3}\arcsin\sqrt{y})/\sqrt{1-y}$. Defining lateral $1$-sums $Y_\pm(s) = s^{-1}\int_{\arg u = \pm\delta} e^{-u/s}\widehat{f}(u)\,du$~\cite{Sauzin2014} produces two directional sums of $f$ on a common sector containing small $s > 0$.
 
-On either ray $\arg u=\pm\delta$, for small fixed $\delta>0$, the kernels are bounded and decay algebraically at infinity. Splitting the sum at a constant times $1+|u|^{2/3}$ and using $K(x)-K(-x)=O(x)$ near zero gives an $O(1+\log(2+|u|))$ bound, uniformly in a small wedge about each ray. Define $Y_\pm=s^{-1}\int e^{-u/s}\widehat f(u)\,du$ on these rays. These are the two directional $1$-sums of $f$. Directional summation fixes convergent germs and commutes with sums, products and derivatives~[4]. Thus a polynomial equation for the formal $f$ holds for \emph{both} $Y_\pm$ on a common sector containing small positive $s$. No identification of either lateral sum with $H$ on a specific ray is needed.
-
-\head{2. The jump and its common summation direction.}
-Put $\omega_n=\sqrt{4/27}\,(2\pi n)^{3/2}$. The positive cuts of the first kernel in \eqref{ker} start at $\omega_n$. Its elementary representation $K(4y/27)=\cos(\arcsin(\sqrt y)/3)/\sqrt{1-y}$ follows from the triple-angle formula. Taking the upper minus lower boundary value in \eqref{ker} and setting $v=u/\omega_n-1$ gives
-\begin{align}
- Y_+-Y_- &=\sum_{n\geq1}W_n(s),\qquad
- W_n=\frac{e^{-\omega_n/s}}n\,\frac{\omega_n}{s}
- \int_0^\infty e^{-\omega_n v/s}J(v)\,dv,\\
- J(v)&=-\frac{\sqrt3}{2\pi}
- \frac{\cosh(\tfrac13\operatorname{arcosh}(1+v))}{\sqrt{v(2+v)}}.
-\end{align}
-Indeed, each integrable square-root singularity can be encircled by shrinking the contour to the cut. Interchange with the original ray integrals follows by splitting the absolutely convergent difference of kernels as above. After contour deformation the individual jumps are absolutely summable on the positive $s$-radius. Substitution $1+v=\cosh y$ gives the independent formula
+\paragraph{2. Bessel jump along the positive cuts.}
+With $\omega_n := \sqrt{4/27}\,(2\pi n)^{3/2}$ (matching $|a| n^{3/2}$ in~\eqref{eq:rate-a}), the positive cuts of the first kernel in~\eqref{eq:app-ker} start at $u = \omega_n$. Taking the upper minus lower boundary value and setting $v = u/\omega_n - 1$ gives the formal Stokes jump
+\begin{align*}
+Y_+(s) - Y_-(s) &= \sum_{n \ge 1} W_n(s), \qquad
+W_n(s) = \frac{e^{-\omega_n/s}}{n}\,\frac{\omega_n}{s}\int_0^\infty e^{-\omega_n v/s} J(v)\,dv, \\
+J(v) &= -\frac{\sqrt{3}}{2\pi}\,\frac{\cosh(\frac{1}{3}\arcosh(1+v))}{\sqrt{v(2+v)}}.
+\end{align*}
+Substituting $1 + v = \cosh y$ yields the modified Bessel formula~\cite[10.32.9]{DLMF}
 \[
- W_n=-\frac{\sqrt3}{2\pi n}\frac{\omega_n}{s}\,
-                  K_{1/3}(\omega_n/s),
+W_n(s) = -\frac{\sqrt{3}}{2\pi n}\,\frac{\omega_n}{s}\,K_{1/3}\!\left(\frac{\omega_n}{s}\right),
 \]
-where the last $K$ denotes a modified Bessel function, defined by its usual decaying integral~[5].
+satisfying $\pp^j W_n / W_n \to \omega_n^j$ as $s \downarrow 0$ for $\pp = s^2 d/ds$.
 
-One must justify extracting an isolated exponential even when the coefficients themselves have divergent expansions. Write $G(v)=\sqrt v\,J(v)$. This is analytic at zero, has $G(0)\ne0$, and continues with polynomial growth in an open wedge about $v>0$. Directly from the jump integral,
-\[
- W_n=n^{-1}e^{-\omega_n/s}(\omega_n/s)^{1/2} g(s/\omega_n),
- \qquad g(0)\ \text{asymptotically}=\sqrt\pi\,G(0)\ne0 .
-\]
-In fact $g$ is the directional $1$-sum in every sufficiently small direction of the \emph{same} formal power series. Its ordinary Borel kernel is
-$\pi^{-1/2}\int_0^1 G(uv)/\sqrt{v(1-v)}\,dv$.
-The beta integral gives the Taylor coefficients and, by exchanging the two integrals on the positive ray, gives the displayed Laplace representation. Deforming within the wedge gives the other directions. Fix the lower direction used to define $Y_-$. The latter, the amplitudes $g(s/\omega_n)$ and their jets all belong to this single summation algebra with Laurent powers and $s^{1/2}$ adjoined. A nonzero member has a first nonzero Puiseux coefficient: directional summation sends formal zero to zero, and the two parities of half powers separate. Along positive $s$ this first coefficient gives a genuine power asymptotic.
+\paragraph{3. Linearized characteristic equation at prime indices.}
+Assuming a minimal relation $P$ in the convergent Laurent germs with non-degenerate linearization along $Y_-$, expanding $P(Y_- + \sum_n W_n) - P(Y_-) = 0$ and extracting the indecomposable action $\omega_p$ at a prime $p$ (via the same field-trace argument on $A_n = n\sqrt{n}$ used in Section~\ref{sec:jacobian}) yields the linearized relation $\sum_j P_j(Y_-, \pp Y_-, \dots)\,\pp^j W_p = 0$. Comparing leading Puiseux exponents $P_j \sim c_j s^{v_j}$ with $v = \min v_j$ gives $\sum_{v_j = v} c_j \omega_p^j = 0$ for every prime $p$, forcing infinitely many distinct roots of a nonzero polynomial. Replacing this heuristic lateral-summation linearization by the full physical-ray marked-wave Jacobian of Sections~\ref{sec:decomp}--\ref{sec:jacobian} removes both the lateral-summation analytic gaps and the nonsingular-background assumption simultaneously.
 
-For each fixed $j$ and small positive $s$, differentiating the convergent integral yields
-\[
- |\pp^j W_n(s)|\ \leq\
- \frac{C_j}{n}(\omega_n/s)^{1/2}(1+\omega_n)^j e^{-\omega_n/s}.
-\]
-Here $J(v)=O(v^{-1/2})$ near zero and grows at most polynomially at infinity. For fixed $n$ we also have $\pp^jW_n/W_n\to\omega_n^j$ as $s\downarrow0$.
+\paragraph{AI-Assistance Disclosure.}
+AI-assisted mathematical exploration, Lean~4 formalization, symbolic/numerical checking, and manuscript drafting tools (including Google Gemini and OpenAI Codex) assisted during preparation; all mathematical proofs, Lean modules, citations, and verification runs were audited and verified by the author.
 
-\head{3. Prime indices force infinitely many characteristic roots.}
-Choose a nonzero relation $P$ for $f$ of least total degree in the jets among all relations (with coefficients in the convergent Laurent germs). Each partial $P_j$ with respect to an occurring jet is formally nonzero on the solution, by minimality in characteristic zero. Substitute $Y_+=Y_-+\sum_n W_n$ into $P$ and expand the finite polynomial about $Y_-$. Since $P(Y_-)=P(Y_+)=0$, the resulting sum of exponentials vanishes.
+\begin{thebibliography}{9}
+\bibitem{ChowlaChowla1984}
+P.~Chowla and S.~Chowla, \emph{On algebraic differential equations satisfied by some elliptic functions~II}, \href{https://doi.org/10.46298/hrj.1984.107}{Hardy--Ramanujan J.\ \textbf{7} (1984), 13--16}.
 
-The actions in that sum are positive finite sums of the $\omega_n$, with at most $\deg P$ summands. They are locally finite and each action has finitely many representations. The coefficient after stripping a given exponential belongs to the common summation algebra of Section~2. If any such coefficient were nonzero, take the least action for which this happens. The tail divided by its exponential is exponentially small: reserve a fixed baseline $1/s_0$ in the exponent to sum the absolute derivative bounds, and use the positive gap to the next action. The remaining powers of $s^{-1}$ have a common bound because the polynomial degree and derivative orders are fixed. The first Puiseux term of the chosen coefficient contradicts this estimate. Every grouped coefficient must vanish.
+\bibitem{CostinHuang2008}
+O.~Costin and M.~Huang, \emph{Behavior of lacunary series at the natural boundary}, \href{https://arxiv.org/abs/0810.3027}{Adv.\ Math.\ \textbf{222} (2009), 1370--1404} (arXiv:0810.3027).
 
-In fact the indecomposable actions are exactly those with squarefree index. Write $A_n=n\sqrt n$ after removing the common scale. If $d$ is squarefree and $0<m<d$, then $dm$ is nonsquare: $dm=b^2$ would give $d\mid b$ and hence $d\mid m$. Multiply a putative rational linear combination of smaller $A_m$ equal to $A_d$ by $\sqrt d$ and take the field trace to $\mathbb Q$ in a finite field extension containing these radicals. Each $\sqrt{dm}$ has trace zero by its quadratic minimal polynomial and transitivity of trace, whereas the left target becomes the nonzero rational $d^2$. Conversely, $A_{k^2m}=k^3 A_m$ for $k\ge2$. In particular at a prime $p$ the sole contribution to the coefficient of $e^{-\omega_p/s}$ is the linear one:
-\[
- 0=\sum_j P_j(Y_-,\pp Y_-,\ldots)\,\pp^j W_p .
-\]
-Write $P_j(Y_-,\ldots)\sim c_j s^{v_j}$ for each occurring partial and put $v=\min v_j$. Dividing by $W_p s^v$ and taking $s\to0^+$ gives
-\[
-                   \sum_{v_j=v}c_j\omega_p^j=0.
-\]
-This polynomial is nonzero and independent of $p$. Infinitely many odd primes give distinct roots, a contradiction. \hfill$\square$
+\bibitem{DLMF}
+NIST Digital Library of Mathematical Functions, \href{https://dlmf.nist.gov/9.5.E4}{9.5.4}, \href{https://dlmf.nist.gov/9.5.E8}{9.5.8}, \href{https://dlmf.nist.gov/10.32.E9}{10.32.9}, and \href{https://dlmf.nist.gov/15.6.E1}{15.6.1}.
 
-\head{Scope and checks.}
-No nonzero polynomial over the stated base field vanishes on the finite jets in the theorem. In particular the generating function of ordered sums of $k$ nonnegative cubes, $H(q)^k$, is also differentially transcendental, since $H$ is algebraic over $H^k$. These statements concern exact identities. They do not imply computational lower bounds for approximate counts. The formal theorem in this release concerns the cubic series. Direct lateral quadrature against the Bessel expression and an exact finite-coefficient test exercise the constants and cancellations. Neither supplies the infinite-order conclusion. Priority and external specialist review are open.
+\bibitem{LipshitzRubel1991}
+L.~Lipshitz and L.~A.~Rubel, \emph{A gap theorem for differentially algebraic power series}, in: D.~V.~Chudnovsky et al.\ (eds.), \emph{Number Theory (New York, 1989--1990)}, \href{https://doi.org/10.1007/978-1-4757-4158-2_10}{Springer, New York, 1991, pp.~211--214}.
 
-\small
-\head{Acknowledgments.}
-Google Gemini and OpenAI Codex assisted substantially with the mathematical investigation, manuscript drafting, and Lean formalization.
+\bibitem{Ohyama1995}
+Y.~Ohyama, \emph{Differential relations of theta functions}, Osaka J.\ Math.\ \textbf{32} (1995), 431--450.
 
-\head{References.}
-[1] L. Lipshitz and L. A. Rubel, \href{https://doi.org/10.1007/978-1-4757-4158-2_10}{\emph{A gap theorem for differentially algebraic power series}}, in: D.~V. Chudnovsky et al.\ (eds.), \emph{Number Theory (New York, 1989--1990)}, Springer, New York, 1991, pp.~211--214.
-[2] I. Pak, \href{https://www.math.ucla.edu/~pak/papers/ICM-paper9.pdf}{\emph{Complexity problems in enumerative combinatorics}}, ICM 2018, Conjecture 2.6.
-[3] O. Costin and M. Huang, \href{https://arxiv.org/abs/0810.3027}{\emph{Behavior of lacunary series at the natural boundary}}, Theorem 4.
-[4] D. Sauzin, \href{https://arxiv.org/abs/1405.0356}{\emph{Introduction to 1-summability and resurgence}}, Parts I--II.
-[5] NIST, \href{https://dlmf.nist.gov/10.32.E9}{DLMF 10.32.9}.
-[6] P. Chowla and S. Chowla, \href{https://doi.org/10.46298/hrj.1984.107}{\emph{On algebraic differential equations satisfied by some elliptic functions II}}, Hardy--Ramanujan Journal 7 (1984), 13--16.
+\bibitem{Pak2018}
+I.~Pak, \emph{Complexity problems in enumerative combinatorics}, \href{https://www.math.ucla.edu/~pak/papers/ICM-paper9.pdf}{Proc.\ ICM 2018 (Rio de Janeiro), Vol.~4, pp.~3153--3180}, Conjecture~2.6.
+
+\bibitem{Sauzin2014}
+D.~Sauzin, \emph{Introduction to 1-summability and resurgence}, \href{https://arxiv.org/abs/1405.0356}{arXiv:1405.0356} (2014).
+\end{thebibliography}
+
 \end{document}

@@ -1,5 +1,10 @@
 # Differential transcendence of the cubic theta series
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24988113.svg)](https://doi.org/10.5281/zenodo.24988113)
+
+**Preprint v2.0.0 (10 pages, self-contained marked-wave proof + Appendix A):** [`paper/main.pdf`](paper/main.pdf) · [`paper/main.tex`](paper/main.tex)  
+**Zenodo Archive (v2.0.0):** [10.5281/zenodo.24988113](https://zenodo.org/records/24988113) (Concept DOI: `10.5281/zenodo.24487510`; pinned Lean 4.36.0 proof release: tag [`v1.0.1`](https://github.com/jounih/pak-cubic-theta/tree/v1.0.1))
+
 The question is whether the formal power series
 $H(q)=\sum_{n\ge 0} q^{n^3}=1+q+q^8+q^{27}+\cdots$
 is differentially transcendental. The proof here establishes the conjecture over the complex rational function field.
